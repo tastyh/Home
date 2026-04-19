@@ -1,0 +1,253 @@
+name: AI Dental Blog Automation
+
+on:
+  schedule:
+    - cron: '0 9 * * *'
+    - cron: '0 17 * * *'
+  workflow_dispatch:
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Install Dependencies
+        run: pip install requests
+
+      - name: Generate & Post Article
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
+          BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
+          BLOGGER_REFRESH_TOKEN: ${{ secrets.BLOGGER_REFRESH_TOKEN }}
+          BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
+          UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
+
+        run: |
+          python3 << 'PYEOF'
+          import requests
+          import os
+          import random
+          import sys
+          import datetime
+
+          AFFILIATE_LINK = "https://www.checkout-ds24.com/redir/533733/snow002023/"
+
+          topics = [
+              "how to whiten teeth naturally at home",
+              "best probiotics for dental health",
+              "how to prevent gum disease naturally",
+              "how to stop bad breath permanently",
+              "best foods for strong teeth and gums",
+              "natural ways to strengthen tooth enamel",
+              "signs of tooth decay and how to treat it",
+              "how to reduce tooth sensitivity naturally",
+              "oil pulling benefits for oral health",
+              "best vitamins for healthy teeth and gums",
+              "how to properly brush your teeth step by step",
+              "benefits of flossing every day",
+              "causes of yellow teeth and best solutions",
+              "how sugar destroys your teeth",
+              "best mouthwash for gum disease",
+              "how to heal receding gums naturally",
+              "dental care tips during pregnancy",
+              "how to prevent cavities in children",
+              "wisdom teeth pain relief tips",
+              "effects of smoking on oral health",
+              "how to fix bad breath caused by stomach",
+              "best natural toothpaste alternatives",
+              "charcoal toothpaste pros and cons",
+              "how stress causes teeth grinding bruxism",
+              "connection between gut health and oral health",
+              "how probiotics help fight bad bacteria in mouth",
+              "prodentim review honest detailed opinion",
+              "best oral hygiene routine morning and night",
+              "how to keep teeth white after whitening",
+              "dental implants vs dentures full comparison",
+              "how to remineralize teeth naturally",
+              "tongue scraping benefits for oral health",
+              "best foods to avoid for healthy teeth",
+              "how dry mouth affects dental health",
+              "natural remedies for toothache pain relief"
+          ]
+
+          # اختيار موضوعين مختلفين للصباح والمساء
+          hour = datetime.datetime.utcnow().hour
+          seed = datetime.date.today().toordinal()
+          random.seed(seed if hour < 12 else seed + 500)
+          topic = random.choice(topics)
+          print(f"✅ Topic: {topic}")
+
+          # ============================
+          # ACCESS TOKEN
+          # ============================
+          print("🔑 Getting access token...")
+          token_res = requests.post(
+              "https://oauth2.googleapis.com/token",
+              data={
+                  "client_id": os.environ["BLOGGER_CLIENT_ID"],
+                  "client_secret": os.environ["BLOGGER_CLIENT_SECRET"],
+                  "refresh_token": os.environ["BLOGGER_REFRESH_TOKEN"],
+                  "grant_type": "refresh_token"
+              }
+          )
+          token_json = token_res.json()
+          if "access_token" not in token_json:
+              print(f"❌ Token error: {token_json}")
+              sys.exit(1)
+          access_token = token_json["access_token"]
+          print("✅ Access token OK")
+
+          # ============================
+          # UNSPLASH IMAGE
+          # ============================
+          print("🖼️ Getting image...")
+          image_html = ""
+          try:
+              res = requests.get(
+                  "https://api.unsplash.com/search/photos",
+                  params={
+                      "query": "dental teeth smile healthy",
+                      "per_page": 20,
+                      "orientation": "landscape"
+                  },
+                  headers={"Authorization": f"Client-ID {os.environ['UNSPLASH_ACCESS_KEY']}"},
+                  timeout=10
+              )
+              photos = res.json().get("results", [])
+              if photos:
+                  image_url = random.choice(photos)["urls"]["regular"]
+                  photographer = random.choice(photos)["user"]["name"]
+                  image_html = f'''
+          <div style="text-align:center;margin-bottom:30px;">
+              <img src="{image_url}" alt="{topic}"
+                   style="width:100%;max-width:850px;border-radius:16px;
+                          box-shadow:0 8px 30px rgba(0,0,0,0.12);" />
+              <p style="font-size:12px;color:#999;margin-top:6px;">Photo by {photographer} on Unsplash</p>
+          </div>'''
+                  print("✅ Image OK")
+              else:
+                  print("⚠️ No images found, continuing without image")
+          except Exception as e:
+              print(f"⚠️ Image error (non-fatal): {e}")
+
+          # ============================
+          # GENERATE ARTICLE
+          # ============================
+          print("✍️ Generating article...")
+          prompt = f"""Write a PREMIUM, UNIQUE, SEO-optimized blog post about: {topic}
+
+          STRICT RULES:
+          - Start with a powerful H1 title (include year 2026)
+          - Add HTML comment with meta description max 160 chars
+          - First paragraph: shocking fact or emotional story (hook)
+          - Include 6 sections with H2 headings
+          - Use bullet points and numbered lists throughout
+          - Minimum 1200 words, human-like natural writing
+          - Add a "Did You Know?" callout box with interesting fact
+          - Include FAQ section with 5 questions and answers
+          - Mention ProDentim probiotics naturally in ONE section only
+          - End with urgent call-to-action paragraph
+          - Output ONLY clean HTML, absolutely no markdown, no backticks
+          - Use inline CSS for any special styling"""
+
+          gemini_res = requests.post(
+              "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent",
+              params={"key": os.environ["GEMINI_API_KEY"]},
+              json={
+                  "contents": [{"parts": [{"text": prompt}]}],
+                  "generationConfig": {
+                      "temperature": 0.9,
+                      "maxOutputTokens": 3000,
+                      "topP": 0.95
+                  }
+              },
+              timeout=60
+          )
+
+          gemini_json = gemini_res.json()
+          if "candidates" not in gemini_json:
+              print(f"❌ Gemini error: {gemini_json}")
+              sys.exit(1)
+
+          content = gemini_json["candidates"][0]["content"]["parts"][0]["text"]
+          # تنظيف أي markdown عشوائي
+          content = content.replace("```html", "").replace("```", "")
+          print("✅ Article generated")
+
+          # ============================
+          # BUILD FINAL HTML
+          # ============================
+          full_content = f"""
+          {image_html}
+
+          <div style="font-family:Georgia,serif;max-width:860px;margin:0 auto;
+                      line-height:1.8;color:#2c2c2c;">
+
+              {content}
+
+          </div>
+
+          <!-- AFFILIATE BLOCK -->
+          <div style="margin-top:50px;padding:35px;border-radius:16px;
+                      background:linear-gradient(135deg,#f0f8ff,#e8f4fd);
+                      border:2px solid #007BFF;text-align:center;
+                      box-shadow:0 4px 20px rgba(0,123,255,0.1);">
+
+              <div style="font-size:40px;margin-bottom:10px;">🦷</div>
+              <h3 style="color:#007BFF;font-size:24px;margin-bottom:12px;">
+                  Transform Your Oral Health Naturally
+              </h3>
+              <p style="font-size:16px;color:#444;max-width:600px;margin:0 auto 20px;">
+                  Thousands of people have already improved their smile using
+                  <strong>ProDentim</strong> — the advanced probiotic formula
+                  scientifically designed for teeth and gums.
+              </p>
+
+              <a href="{AFFILIATE_LINK}"
+                 style="display:inline-block;padding:16px 40px;
+                        background:linear-gradient(135deg,#007BFF,#0056b3);
+                        color:#fff;text-decoration:none;border-radius:50px;
+                        font-size:18px;font-weight:bold;
+                        box-shadow:0 4px 15px rgba(0,123,255,0.4);">
+                  👉 Try ProDentim — Special Offer Today
+              </a>
+
+              <p style="font-size:13px;color:#888;margin-top:15px;">
+                  ⭐⭐⭐⭐⭐ Rated 4.9/5 by 95,000+ happy customers
+              </p>
+          </div>"""
+
+          # ============================
+          # SEO TITLE
+          # ============================
+          title = topic.title() + " | Complete Guide 2026"
+
+          # ============================
+          # POST TO BLOGGER
+          # ============================
+          print("📤 Posting to Blogger...")
+          post_res = requests.post(
+              f"https://www.googleapis.com/blogger/v3/blogs/{os.environ['BLOGGER_BLOG_ID']}/posts/",
+              headers={
+                  "Authorization": f"Bearer {access_token}",
+                  "Content-Type": "application/json"
+              },
+              json={
+                  "title": title,
+                  "content": full_content,
+                  "labels": ["dental health", "oral care", "natural remedies", "probiotics"]
+              },
+              timeout=30
+          )
+
+          if post_res.status_code == 200:
+              post_url = post_res.json().get("url", "N/A")
+              print(f"✅ Posted successfully!")
+              print(f"📌 Title: {title}")
+              print(f"🔗 URL: {post_url}")
+          else:
+              print(f"❌ Post error {post_res.status_code}: {post_res.text}")
+              sys.exit(1)
+
+          PYEOF
